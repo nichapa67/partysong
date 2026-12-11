@@ -1,0 +1,61 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum QueueStatus {
+  QUEUED
+  PLAYING
+  PLAYED
+  SKIPPED
+}
+
+model Room {
+  id           String        @id @default(cuid())
+  code         String        @unique
+  hostName     String
+  hostSecret   String
+  isFairQueue  Boolean       @default(true)
+  isLocked     Boolean       @default(false) // false = เปิดรับเข้าได้ตลอด, true = ปิดรับคนใหม่
+  createdAt    DateTime      @default(now())
+  participants Participant[]
+  queueItems   QueueItem[]
+}
+
+model Participant {
+  id         String      @id @default(cuid())
+  roomId     String
+  room       Room        @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  nickname   String
+  isHost     Boolean     @default(false)
+  isKicked   Boolean     @default(false)
+  joinedAt   DateTime    @default(now())
+  queueItems QueueItem[]
+}
+
+model QueueItem {
+  id             String      @id @default(cuid())
+  roomId         String
+  room           Room        @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  requesterId    String
+  requester      Participant @relation(fields: [requesterId], references: [id], onDelete: Cascade)
+  youtubeVideoId String
+  title          String
+  channelName    String
+  thumbnailUrl   String
+  durationSec    Int
+  status         QueueStatus @default(QUEUED)
+  position       Int
+  createdAt      DateTime    @default(now())
+  playedAt       DateTime?
+}
