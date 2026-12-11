@@ -10,7 +10,7 @@ import { usePartyStore } from '../stores/party.store';
 const router = useRouter();
 const partyStore = usePartyStore();
 
-const hostName = ref('เจ้าของห้อง');
+const hostName = ref('ห้องของฉัน');
 const isFairQueue = ref(true);
 const joinCode = ref('');
 const guestNickname = ref('');
@@ -133,7 +133,7 @@ async function handleJoinRoom() {
                 v-model="hostName"
                 type="text"
                 maxlength="30"
-                placeholder="เช่น เจ้าของห้อง"
+                placeholder="เช่น ห้องของเอ"
                 class="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none transition focus:border-pink-400 focus:ring-2 focus:ring-pink-200 dark:border-slate-700 dark:bg-slate-800/90 dark:text-white dark:focus:ring-pink-500/30"
               />
             </div>

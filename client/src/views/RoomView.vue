@@ -426,9 +426,9 @@ async function exitTvMode() {
 function kickMember(memberId: string, nickname: string) {
   if (!partyStore.hostSecret) return;
   openConfirm(
-    'เตะสมาชิกออกจากห้อง',
-    `ต้องการเชิญ "${nickname}" ออกจากห้องใช่หรือไม่? เพลงที่สมาชิกคนนี้ขอไว้จะถูกลบออกด้วย`,
-    'เตะออก',
+    'ลบสมาชิกออกจากห้อง',
+    `ต้องการลบ "${nickname}" ออกจากห้องใช่หรือไม่?\nเพลงที่สมาชิกคนนี้ขอไว้จะถูกลบออกด้วย`,
+    'ลบออก',
     () => {
       if (!partyStore.hostSecret) return;
       socket.emit('room:kick', {
@@ -436,7 +436,7 @@ function kickMember(memberId: string, nickname: string) {
         participantId: memberId,
         hostSecret: partyStore.hostSecret,
       });
-      showToast(`เชิญ ${nickname} ออกจากห้องแล้ว`);
+      showToast(`ลบ ${nickname} ออกจากห้องแล้ว`);
     },
   );
 }
@@ -510,7 +510,7 @@ function leaveRoom() {
     </div>
   </Transition>
 
-  <!-- Popup ยืนยันคำสั่ง (เตะสมาชิก / ปิดห้อง) -->
+  <!-- Popup ยืนยันคำสั่ง (ลบสมาชิก / ปิดห้อง) -->
   <Transition
     enter-active-class="transition duration-200 ease-out"
     enter-from-class="opacity-0"
@@ -582,7 +582,7 @@ function leaveRoom() {
     </div>
   </main>
 
-  <!-- ห้องถูกปิด หรือ โดนเตะออกจากห้อง -->
+  <!-- ห้องถูกปิด หรือ โดนลบออกจากห้อง -->
   <main v-else-if="roomEndedReason" class="mx-auto max-w-md px-4 py-16 text-center">
     <div
       class="rounded-3xl border border-slate-200/80 bg-white/90 p-8 shadow-sm backdrop-blur-md dark:border-slate-700/70 dark:bg-slate-900/80"
@@ -1151,7 +1151,7 @@ function leaveRoom() {
               class="flex w-full items-center justify-center gap-2 rounded-2xl border border-indigo-200 bg-indigo-50 px-4 py-2.5 text-xs font-semibold text-indigo-600 transition hover:bg-indigo-100 dark:border-indigo-500/30 dark:bg-indigo-950/60 dark:text-indigo-300 dark:hover:bg-indigo-900/60"
             >
               <Tv class="h-4 w-4" />
-              เปิดโหมดทีวี
+              <span class="translate-y-[1.5px]">เปิดโหมดทีวี (เต็มหน้าจอ)</span>
             </button>
           </div>
         </section>
@@ -1371,11 +1371,11 @@ function leaveRoom() {
                   v-if="isHost && !member.isHost"
                   type="button"
                   @click="kickMember(member.id, member.nickname)"
-                  title="เตะออกจากห้อง"
+                  title="ลบออกจากห้อง"
                   class="inline-flex items-center gap-1 rounded-xl bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-600 transition hover:bg-rose-500 hover:text-white dark:bg-rose-500/15 dark:text-rose-300 dark:hover:bg-rose-500 dark:hover:text-white"
                 >
                   <UserX class="h-3.5 w-3.5" />
-                  เตะออก
+                  ลบออก
                 </button>
             </div>
           </div>
