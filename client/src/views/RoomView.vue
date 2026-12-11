@@ -24,6 +24,7 @@ import {
   Users,
   UserX,
   X,
+  AlertCircle,
 } from 'lucide-vue-next';
 import AppNavbar from '../components/AppNavbar.vue';
 import YouTubePlayer from '../components/YouTubePlayer.vue';
@@ -60,6 +61,47 @@ const joiningRoom = ref(false);
 const toastMessage = ref('');
 const toastType = ref<'success' | 'error'>('success');
 let toastTimer: number | null = null;
+
+// สถานะ Popup ยืนยันคำสั่ง
+const confirmDialog = ref<{
+  open: boolean;
+  title: string;
+  message: string;
+  confirmText: string;
+  onConfirm: (() => void) | null;
+}>({
+  open: false,
+  title: '',
+  message: '',
+  confirmText: 'ยืนยัน',
+  onConfirm: null,
+});
+
+function openConfirm(
+  title: string,
+  message: string,
+  confirmText: string,
+  onConfirm: () => void,
+) {
+  confirmDialog.value = {
+    open: true,
+    title,
+    message,
+    confirmText,
+    onConfirm,
+  };
+}
+
+function closeConfirm() {
+  confirmDialog.value.open = false;
+  confirmDialog.value.onConfirm = null;
+}
+
+function handleConfirmAction() {
+  const action = confirmDialog.value.onConfirm;
+  closeConfirm();
+  if (action) action();
+}
 
 // ค้นหาเพลง YouTube
 const searchQuery = ref('');
@@ -383,34 +425,42 @@ async function exitTvMode() {
 
 function kickMember(memberId: string, nickname: string) {
   if (!partyStore.hostSecret) return;
-  if (!window.confirm(`ต้องการเตะ "${nickname}" ออกจากห้องใช่หรือไม่?`)) return;
-
-  socket.emit('room:kick', {
-    code: roomCode.value,
-    participantId: memberId,
-    hostSecret: partyStore.hostSecret,
-  });
-  showToast(`เชิญ ${nickname} ออกจากห้องแล้ว`);
+  openConfirm(
+    'เตะสมาชิกออกจากห้อง',
+    `ต้องการเชิญ "${nickname}" ออกจากห้องใช่หรือไม่? เพลงที่สมาชิกคนนี้ขอไว้จะถูกลบออกด้วย`,
+    'เตะออก',
+    () => {
+      if (!partyStore.hostSecret) return;
+      socket.emit('room:kick', {
+        code: roomCode.value,
+        participantId: memberId,
+        hostSecret: partyStore.hostSecret,
+      });
+      showToast(`เชิญ ${nickname} ออกจากห้องแล้ว`);
+    },
+  );
 }
 
 function leaveRoom() {
   if (isHost.value && partyStore.hostSecret) {
-    const confirmed = window.confirm(
-      'คุณเป็นเจ้าของห้อง หากออกตอนนี้ห้องจะถูกปิดและลบถาวร ต้องการออกหรือไม่?',
+    openConfirm(
+      'ปิดห้องถาวร',
+      'หากคุณออก ห้องจะถูกปิดและลบทันที เพื่อนในห้องจะไม่สามารถใช้งานต่อได้',
+      'ปิดห้องและออก',
+      () => {
+        if (!partyStore.hostSecret) return;
+        if (isTvMode.value) exitTvMode();
+        socket.emit('room:close', {
+          code: roomCode.value,
+          hostSecret: partyStore.hostSecret,
+        });
+
+        window.setTimeout(() => {
+          partyStore.clearSession(roomCode.value);
+          router.push('/');
+        }, 150);
+      },
     );
-    if (!confirmed) return;
-
-    if (isTvMode.value) exitTvMode();
-    socket.emit('room:close', {
-      code: roomCode.value,
-      hostSecret: partyStore.hostSecret,
-    });
-
-    // หน่วงเวลาสั้นๆ ให้คำสั่งปิดห้องส่งถึงเซิร์ฟเวอร์ก่อนตัดการเชื่อมต่อ
-    window.setTimeout(() => {
-      partyStore.clearSession(roomCode.value);
-      router.push('/');
-    }, 150);
     return;
   }
 
@@ -422,24 +472,91 @@ function leaveRoom() {
 
 <template>
   <!-- แจ้งเตือนมุมล่างขวา (Toast) -->
+  <!-- Popup แจ้งเตือนตรงกลางจอ -->
   <Transition
     enter-active-class="transition duration-200 ease-out"
-    enter-from-class="translate-y-2 opacity-0"
-    enter-to-class="translate-y-0 opacity-100"
+    enter-from-class="scale-95 opacity-0"
+    enter-to-class="scale-100 opacity-100"
+    leave-active-class="transition duration-150 ease-in"
+    leave-from-class="scale-100 opacity-100"
+    leave-to-class="scale-95 opacity-0"
+  >
+    <div
+      v-if="toastMessage"
+      class="pointer-events-none fixed inset-0 z-[70] flex items-center justify-center p-4"
+    >
+      <div
+        @click="toastMessage = ''"
+        :class="
+          toastType === 'error'
+            ? 'border-rose-200 bg-white/95 text-rose-600 dark:border-rose-500/40 dark:bg-slate-900/95 dark:text-rose-300'
+            : 'border-emerald-200 bg-white/95 text-emerald-700 dark:border-emerald-500/40 dark:bg-slate-900/95 dark:text-emerald-300'
+        "
+        class="pointer-events-auto flex max-w-sm cursor-pointer items-center gap-3 rounded-3xl border px-5 py-4 shadow-2xl backdrop-blur-md"
+      >
+        <div
+          :class="
+            toastType === 'error'
+              ? 'bg-rose-100 text-rose-600 dark:bg-rose-500/20 dark:text-rose-300'
+              : 'bg-emerald-100 text-emerald-600 dark:bg-emerald-500/20 dark:text-emerald-300'
+          "
+          class="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl"
+        >
+          <AlertCircle v-if="toastType === 'error'" class="h-5 w-5" />
+          <Check v-else class="h-5 w-5" />
+        </div>
+        <p class="text-sm font-semibold">{{ toastMessage }}</p>
+      </div>
+    </div>
+  </Transition>
+
+  <!-- Popup ยืนยันคำสั่ง (เตะสมาชิก / ปิดห้อง) -->
+  <Transition
+    enter-active-class="transition duration-200 ease-out"
+    enter-from-class="opacity-0"
+    enter-to-class="opacity-100"
     leave-active-class="transition duration-150 ease-in"
     leave-from-class="opacity-100"
     leave-to-class="opacity-0"
   >
     <div
-      v-if="toastMessage"
-      :class="
-        toastType === 'error'
-          ? 'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-500/40 dark:bg-rose-950/90 dark:text-rose-200'
-          : 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/40 dark:bg-emerald-950/90 dark:text-emerald-200'
-      "
-      class="fixed right-4 bottom-24 z-[60] rounded-2xl border px-4 py-2.5 text-sm font-medium shadow-lg backdrop-blur-md"
+      v-if="confirmDialog.open"
+      @click.self="closeConfirm"
+      class="fixed inset-0 z-[65] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm"
     >
-      {{ toastMessage }}
+      <div
+        class="w-full max-w-sm rounded-3xl border border-slate-200 bg-white p-6 text-center shadow-2xl dark:border-slate-700 dark:bg-slate-900"
+      >
+        <div
+          class="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-100 text-rose-500 dark:bg-rose-500/20 dark:text-rose-300"
+        >
+          <AlertCircle class="h-6 w-6" />
+        </div>
+
+        <h3 class="text-lg font-bold text-slate-800 dark:text-white">
+          {{ confirmDialog.title }}
+        </h3>
+        <p class="mt-2 text-sm leading-relaxed text-slate-500 dark:text-slate-400">
+          {{ confirmDialog.message }}
+        </p>
+
+        <div class="mt-6 flex gap-2.5">
+          <button
+            type="button"
+            @click="closeConfirm"
+            class="flex-1 rounded-xl border border-slate-200 bg-slate-50 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+          >
+            ยกเลิก
+          </button>
+          <button
+            type="button"
+            @click="handleConfirmAction"
+            class="flex-1 rounded-xl bg-rose-500 py-2.5 text-sm font-semibold text-white transition hover:bg-rose-600"
+          >
+            {{ confirmDialog.confirmText }}
+          </button>
+        </div>
+      </div>
     </div>
   </Transition>
 
@@ -501,7 +618,7 @@ function leaveRoom() {
       </div>
       <h1 class="text-xl font-bold text-slate-800 dark:text-white">ไม่พบห้องรหัส {{ roomCode }}</h1>
       <p class="mt-2 text-sm text-slate-500 dark:text-slate-400">
-        รหัสห้องอาจไม่ถูกต้อง หรือเจ้าของลำโพงปิดห้องไปแล้ว
+        รหัสห้องอาจไม่ถูกต้อง หรือเจ้าของห้องปิดห้องไปแล้ว
       </p>
       <button
         type="button"
@@ -561,8 +678,7 @@ function leaveRoom() {
           @click="handleDirectJoin"
           class="flex w-full items-center justify-center gap-2 rounded-xl bg-brand px-5 py-3.5 text-sm font-semibold text-white transition hover:bg-brand-hover disabled:opacity-60"
         >
-          <Headphones class="h-4 w-4" />
-          {{ joiningRoom ? 'กำลังเข้าห้อง...' : 'เข้าร่วมตี้เพลง' }}
+          {{ joiningRoom ? 'กำลังเข้าห้อง...' : 'เข้าร่วมห้อง' }}
         </button>
       </div>
     </div>
@@ -727,7 +843,7 @@ function leaveRoom() {
                     class="mt-4 inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-medium text-white backdrop-blur-md"
                   >
                     <Disc3 class="h-3.5 w-3.5 animate-spin text-pink-300" />
-                    กำลังเปิดเสียงบนเครื่องเจ้าของลำโพง
+                    กำลังเปิดเสียงบนเครื่องเจ้าของห้อง
                   </span>
                 </div>
               </div>
@@ -1250,7 +1366,7 @@ function leaveRoom() {
               >
                 {{ member.isHost ? 'เจ้าของห้อง' : 'เพื่อนร่วมตี้' }}
               </span>
-              
+
               <button
                   v-if="isHost && !member.isHost"
                   type="button"

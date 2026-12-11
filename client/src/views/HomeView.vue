@@ -1,15 +1,16 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import { useRouter } from 'vue-router';
-import { Headphones, Radio } from 'lucide-vue-next';
+import { AlertCircle, Headphones, Radio} from 'lucide-vue-next';
 import AppNavbar from '../components/AppNavbar.vue';
 import { partyApi } from '../services/api';
 import { usePartyStore } from '../stores/party.store';
 
+
 const router = useRouter();
 const partyStore = usePartyStore();
 
-const hostName = ref('เจ้าของลำโพง');
+const hostName = ref('เจ้าของห้อง');
 const isFairQueue = ref(true);
 const joinCode = ref('');
 const guestNickname = ref('');
@@ -35,7 +36,7 @@ async function handleCreateRoom() {
 
 async function handleJoinRoom() {
   if (!joinCode.value.trim() || !guestNickname.value.trim()) {
-    errorMsg.value = 'กรุณากรอกรหัสตี้ 5 หลักและชื่อเล่นของคุณ';
+    errorMsg.value = 'กรุณากรอกรหัสห้อง 5 หลักและชื่อเล่นของคุณ';
     return;
   }
   errorMsg.value = '';
@@ -53,7 +54,44 @@ async function handleJoinRoom() {
 </script>
 
 <template>
-  <!-- Navbar คลีนๆ ไม่มีข้อความตรงกลางแล้ว -->
+  <!-- Popup แจ้งเตือน Error ตรงกลางจอ -->
+  <Transition
+    enter-active-class="transition duration-200 ease-out"
+    enter-from-class="opacity-0"
+    enter-to-class="opacity-100"
+    leave-active-class="transition duration-150 ease-in"
+    leave-from-class="opacity-100"
+    leave-to-class="opacity-0"
+  >
+    <div
+      v-if="errorMsg"
+      @click.self="errorMsg = ''"
+      class="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm"
+    >
+      <div
+        class="w-full max-w-sm rounded-3xl border border-slate-200 bg-white p-6 text-center shadow-2xl dark:border-slate-700 dark:bg-slate-900"
+      >
+        <div
+          class="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-100 text-rose-500 dark:bg-rose-500/20 dark:text-rose-300"
+        >
+          <AlertCircle class="h-6 w-6" />
+        </div>
+
+        <h3 class="text-lg font-bold text-slate-800 dark:text-white">แจ้งเตือน</h3>
+        <p class="mt-2 text-sm leading-relaxed text-slate-500 dark:text-slate-400">
+          {{ errorMsg }}
+        </p>
+
+        <button
+          type="button"
+          @click="errorMsg = ''"
+          class="mt-6 w-full rounded-xl bg-rose-500 py-2.5 text-sm font-semibold text-white transition hover:bg-rose-600"
+        >
+          ตกลง
+        </button>
+      </div>
+    </div>
+  </Transition>
   <AppNavbar />
 
   <main class="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-12">
@@ -67,14 +105,6 @@ async function handleJoinRoom() {
       </p>
     </section>
 
-    <!-- แจ้งเตือน Error -->
-    <div
-      v-if="errorMsg"
-      class="mb-6 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-600 dark:border-rose-500/30 dark:bg-rose-950/50 dark:text-rose-300"
-    >
-      {{ errorMsg }}
-    </div>
-
     <!-- การ์ดหลัก 2 ฝั่ง -->
     <div class="grid gap-6 md:grid-cols-2">
       <!-- การ์ด Host -->
@@ -86,7 +116,7 @@ async function handleJoinRoom() {
             class="inline-flex items-center gap-1.5 rounded-full bg-pink-100 px-3 py-1 text-xs font-semibold text-pink-700 dark:bg-pink-500/20 dark:text-pink-300"
           >
             <Radio class="h-3.5 w-3.5 shrink-0" />
-            <span class="translate-y-[1.0px]">เจ้าของลำโพง (Host)</span>
+            <span class="translate-y-[1.0px]">เจ้าของห้อง (Host)</span>
           </span>
 
           <h2 class="mt-4 text-2xl font-bold text-slate-800 dark:text-white">สร้างห้องเปิดเพลง</h2>
@@ -97,13 +127,13 @@ async function handleJoinRoom() {
           <div class="mt-6 space-y-4">
             <div>
               <label class="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300">
-                ชื่อห้อง / ชื่อเจ้าของลำโพง
+                ชื่อห้อง / ชื่อเจ้าของห้อง
               </label>
               <input
                 v-model="hostName"
                 type="text"
                 maxlength="30"
-                placeholder="เช่น เจ้าของลำโพง"
+                placeholder="เช่น เจ้าของห้อง"
                 class="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none transition focus:border-pink-400 focus:ring-2 focus:ring-pink-200 dark:border-slate-700 dark:bg-slate-800/90 dark:text-white dark:focus:ring-pink-500/30"
               />
             </div>

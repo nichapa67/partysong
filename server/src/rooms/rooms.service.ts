@@ -123,7 +123,7 @@ export class RoomsService {
 
     if (!room) throw new NotFoundException('ไม่พบห้องนี้');
     if (room.hostSecret !== hostSecret) {
-      throw new ForbiddenException('เฉพาะเจ้าของลำโพงเท่านั้นที่เปิด-ปิดห้องได้');
+      throw new ForbiddenException('เฉพาะเจ้าของห้องเท่านั้นที่เปิด-ปิดห้องได้');
     }
 
     await this.prisma.room.update({
