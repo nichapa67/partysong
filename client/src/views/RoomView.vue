@@ -22,6 +22,7 @@ import {
   Trash2,
   Tv,
   Users,
+  UserX,
   X,
 } from 'lucide-vue-next';
 import AppNavbar from '../components/AppNavbar.vue';
@@ -51,6 +52,7 @@ const nextTrack = computed(() => partyStore.queue[0] ?? null);
 // สถานะการโหลด & การเข้าห้องผ่านลิงก์/QR โดยตรง
 const isInitialLoading = ref(true);
 const roomNotFound = ref(false);
+const roomEndedReason = ref('');
 const guestNicknameInput = ref('');
 const joiningRoom = ref(false);
 
@@ -138,6 +140,23 @@ function handleRoomError(payload: { message: string }) {
   showToast(payload.message || 'เกิดข้อผิดพลาด', 'error');
 }
 
+function handleRoomKicked(payload: { participantId: string; message: string }) {
+  if (partyStore.myParticipant?.id === payload.participantId) {
+    if (isTvMode.value) exitTvMode();
+    partyStore.clearSession(roomCode.value);
+    socket.disconnect();
+    roomEndedReason.value = payload.message || 'คุณถูกเจ้าของห้องเชิญออกจากห้อง';
+  }
+}
+
+function handleRoomClosed(payload: { message: string }) {
+  if (isHost.value) return; // Host เป็นคนกดออกเองอยู่แล้ว
+  if (isTvMode.value) exitTvMode();
+  partyStore.clearSession(roomCode.value);
+  socket.disconnect();
+  roomEndedReason.value = payload.message || 'เจ้าของห้องได้ปิดห้องนี้แล้ว';
+}
+
 function handleKeydown(e: KeyboardEvent) {
   if (e.key === 'Escape' && isTvMode.value) {
     exitTvMode();
@@ -148,6 +167,8 @@ onMounted(() => {
   socket.on('connect', handleSocketConnect);
   socket.on('room:state', handleRoomState);
   socket.on('room:error', handleRoomError);
+  socket.on('room:kicked', handleRoomKicked);
+  socket.on('room:closed', handleRoomClosed);
   window.addEventListener('keydown', handleKeydown);
   initRoom();
 });
@@ -156,6 +177,8 @@ onUnmounted(() => {
   socket.off('connect', handleSocketConnect);
   socket.off('room:state', handleRoomState);
   socket.off('room:error', handleRoomError);
+  socket.off('room:kicked', handleRoomKicked);
+  socket.off('room:closed', handleRoomClosed);
   window.removeEventListener('keydown', handleKeydown);
   if (toastTimer) window.clearTimeout(toastTimer);
   socket.disconnect();
@@ -358,7 +381,39 @@ async function exitTvMode() {
   }
 }
 
+function kickMember(memberId: string, nickname: string) {
+  if (!partyStore.hostSecret) return;
+  if (!window.confirm(`ต้องการเตะ "${nickname}" ออกจากห้องใช่หรือไม่?`)) return;
+
+  socket.emit('room:kick', {
+    code: roomCode.value,
+    participantId: memberId,
+    hostSecret: partyStore.hostSecret,
+  });
+  showToast(`เชิญ ${nickname} ออกจากห้องแล้ว`);
+}
+
 function leaveRoom() {
+  if (isHost.value && partyStore.hostSecret) {
+    const confirmed = window.confirm(
+      'คุณเป็นเจ้าของห้อง หากออกตอนนี้ห้องจะถูกปิดและลบถาวร ต้องการออกหรือไม่?',
+    );
+    if (!confirmed) return;
+
+    if (isTvMode.value) exitTvMode();
+    socket.emit('room:close', {
+      code: roomCode.value,
+      hostSecret: partyStore.hostSecret,
+    });
+
+    // หน่วงเวลาสั้นๆ ให้คำสั่งปิดห้องส่งถึงเซิร์ฟเวอร์ก่อนตัดการเชื่อมต่อ
+    window.setTimeout(() => {
+      partyStore.clearSession(roomCode.value);
+      router.push('/');
+    }, 150);
+    return;
+  }
+
   if (isTvMode.value) exitTvMode();
   partyStore.clearSession(roomCode.value);
   router.push('/');
@@ -407,6 +462,30 @@ function leaveRoom() {
     <div class="flex flex-col items-center gap-3 text-slate-500 dark:text-slate-400">
       <Disc3 class="h-10 w-10 animate-spin text-pink-400" />
       <p class="text-sm font-medium">กำลังเชื่อมต่อห้อง {{ roomCode }}...</p>
+    </div>
+  </main>
+
+  <!-- ห้องถูกปิด หรือ โดนเตะออกจากห้อง -->
+  <main v-else-if="roomEndedReason" class="mx-auto max-w-md px-4 py-16 text-center">
+    <div
+      class="rounded-3xl border border-slate-200/80 bg-white/90 p-8 shadow-sm backdrop-blur-md dark:border-slate-700/70 dark:bg-slate-900/80"
+    >
+      <div
+        class="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-rose-100 text-rose-500 dark:bg-rose-500/20 dark:text-rose-300"
+      >
+        <LogOut class="h-7 w-7" />
+      </div>
+      <h1 class="text-xl font-bold text-slate-800 dark:text-white">{{ roomEndedReason }}</h1>
+      <p class="mt-2 text-sm text-slate-500 dark:text-slate-400">
+        ไม่สามารถใช้งานห้องนี้ต่อได้แล้ว กรุณากลับหน้าแรกเพื่อสร้างหรือเข้าห้องใหม่
+      </p>
+      <button
+        type="button"
+        @click="router.push('/')"
+        class="mt-6 w-full rounded-xl bg-brand px-4 py-3 text-sm font-semibold text-white transition hover:bg-brand-hover"
+      >
+        กลับหน้าแรก
+      </button>
     </div>
   </main>
 
@@ -1171,6 +1250,17 @@ function leaveRoom() {
               >
                 {{ member.isHost ? 'เจ้าของห้อง' : 'เพื่อนร่วมตี้' }}
               </span>
+              
+              <button
+                  v-if="isHost && !member.isHost"
+                  type="button"
+                  @click="kickMember(member.id, member.nickname)"
+                  title="เตะออกจากห้อง"
+                  class="inline-flex items-center gap-1 rounded-xl bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-600 transition hover:bg-rose-500 hover:text-white dark:bg-rose-500/15 dark:text-rose-300 dark:hover:bg-rose-500 dark:hover:text-white"
+                >
+                  <UserX class="h-3.5 w-3.5" />
+                  เตะออก
+                </button>
             </div>
           </div>
         </section>

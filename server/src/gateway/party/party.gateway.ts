@@ -120,4 +120,48 @@ export class PartyGateway {
       client.emit('room:error', { message: err.message || 'เปลี่ยนโหมด Fair Queue ไม่สำเร็จ' });
     }
   }
+
+  @SubscribeMessage('room:kick')
+  async handleKickParticipant(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() payload: { code: string; participantId: string; hostSecret: string },
+  ) {
+    try {
+      const normalizedCode = payload.code.trim().toUpperCase();
+      await this.roomsService.kickParticipant(
+        normalizedCode,
+        payload.participantId,
+        payload.hostSecret,
+      );
+
+      // แจ้งเครื่องที่โดนเตะให้ดีดออกจากห้องทันที
+      this.server.to(normalizedCode).emit('room:kicked', {
+        participantId: payload.participantId,
+        message: 'คุณถูกเจ้าของห้องเชิญออกจากห้อง',
+      });
+
+      // อัปเดตรายชื่อสมาชิกและคิวให้คนที่เหลือ
+      await this.broadcastRoomState(normalizedCode);
+    } catch (err: any) {
+      client.emit('room:error', { message: err.message || 'ลบสมาชิกไม่สำเร็จ' });
+    }
+  }
+
+  @SubscribeMessage('room:close')
+  async handleCloseRoom(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() payload: { code: string; hostSecret: string },
+  ) {
+    try {
+      const normalizedCode = payload.code.trim().toUpperCase();
+      await this.roomsService.closeRoom(normalizedCode, payload.hostSecret);
+
+      // แจ้งทุกคนในห้องว่าห้องถูกปิดแล้ว
+      this.server.to(normalizedCode).emit('room:closed', {
+        message: 'เจ้าของห้องได้ปิดห้องนี้แล้ว',
+      });
+    } catch (err: any) {
+      client.emit('room:error', { message: err.message || 'ปิดห้องไม่สำเร็จ' });
+    }
+  }
 }

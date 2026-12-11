@@ -133,4 +133,53 @@ export class RoomsService {
 
     return { isLocked };
   }
+
+  async kickParticipant(code: string, participantId: string, hostSecret: string) {
+    const room = await this.prisma.room.findUnique({
+      where: { code: code.trim().toUpperCase() },
+    });
+    if (!room) throw new NotFoundException('ไม่พบห้องนี้');
+    if (room.hostSecret !== hostSecret) {
+      throw new ForbiddenException('เฉพาะเจ้าของห้องเท่านั้นที่เตะสมาชิกได้');
+    }
+
+    const target = await this.prisma.participant.findFirst({
+      where: { id: participantId, roomId: room.id },
+    });
+    if (!target) throw new NotFoundException('ไม่พบสมาชิกคนนี้ในห้อง');
+    if (target.isHost) {
+      throw new ForbiddenException('ไม่สามารถเตะเจ้าของห้องได้');
+    }
+
+    // ลบเพลงที่คนนี้ขอไว้ก่อน แล้วค่อยลบสมาชิก (กัน Foreign Key Error)
+    await this.prisma.$transaction([
+      this.prisma.queueItem.deleteMany({
+        where: { roomId: room.id, requesterId: target.id },
+      }),
+      this.prisma.participant.delete({
+        where: { id: target.id },
+      }),
+    ]);
+
+    return { kickedId: target.id, nickname: target.nickname };
+  }
+
+  async closeRoom(code: string, hostSecret: string) {
+    const room = await this.prisma.room.findUnique({
+      where: { code: code.trim().toUpperCase() },
+    });
+    if (!room) throw new NotFoundException('ไม่พบห้องนี้');
+    if (room.hostSecret !== hostSecret) {
+      throw new ForbiddenException('เฉพาะเจ้าของห้องเท่านั้นที่ปิดห้องได้');
+    }
+
+    // ลบคิวเพลง สมาชิก และตัวห้องทิ้งทั้งหมดแบบถาวร
+    await this.prisma.$transaction([
+      this.prisma.queueItem.deleteMany({ where: { roomId: room.id } }),
+      this.prisma.participant.deleteMany({ where: { roomId: room.id } }),
+      this.prisma.room.delete({ where: { id: room.id } }),
+    ]);
+
+    return { closed: true };
+  }
 }
