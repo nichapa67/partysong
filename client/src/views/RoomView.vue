@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import QrcodeVue from 'qrcode.vue';
 import {
@@ -110,6 +110,9 @@ const isSearching = ref(false);
 const searchPerformed = ref(false);
 const addedVideoIds = ref<Set<string>>(new Set());
 const requeuedIds = ref<Set<string>>(new Set());
+
+let searchDebounceTimer: number | null = null;
+let latestSearchId = 0;
 
 // แท็บคิว / ประวัติ / สมาชิก
 const activeTab = ref<'queue' | 'history' | 'members'>('queue');
@@ -223,6 +226,7 @@ onUnmounted(() => {
   socket.off('room:closed', handleRoomClosed);
   window.removeEventListener('keydown', handleKeydown);
   if (toastTimer) window.clearTimeout(toastTimer);
+  if (searchDebounceTimer) window.clearTimeout(searchDebounceTimer);
   socket.disconnect();
 });
 
@@ -247,26 +251,72 @@ async function handleDirectJoin() {
 
 // ค้นหาเพลง YouTube
 async function handleSearch() {
+  if (searchDebounceTimer) {
+    window.clearTimeout(searchDebounceTimer);
+    searchDebounceTimer = null;
+  }
+
   const q = searchQuery.value.trim();
-  if (!q) return;
+  if (!q) {
+    searchResults.value = [];
+    searchPerformed.value = false;
+    return;
+  }
+
+  const currentSearchId = ++latestSearchId;
   isSearching.value = true;
   searchPerformed.value = true;
+
   try {
     const results = await partyApi.searchYoutube(q);
-    searchResults.value = results;
+    // อัปเดตผลลัพธ์เฉพาะคำค้นล่าสุด ป้องกันผลเก่าที่ตอบช้ากว่ามาทับ
+    if (currentSearchId === latestSearchId) {
+      searchResults.value = results;
+    }
   } catch (err: any) {
-    showToast(err.message || 'ค้นหาเพลงไม่สำเร็จ', 'error');
-    searchResults.value = [];
+    if (currentSearchId === latestSearchId) {
+      showToast(err.message || 'ค้นหาเพลงไม่สำเร็จ', 'error');
+      searchResults.value = [];
+    }
   } finally {
-    isSearching.value = false;
+    if (currentSearchId === latestSearchId) {
+      isSearching.value = false;
+    }
   }
 }
 
 function clearSearch() {
+  if (searchDebounceTimer) {
+    window.clearTimeout(searchDebounceTimer);
+    searchDebounceTimer = null;
+  }
+  latestSearchId++;
   searchQuery.value = '';
   searchResults.value = [];
   searchPerformed.value = false;
+  isSearching.value = false;
 }
+
+// ค้นหาอัตโนมัติเมื่อหยุดพิมพ์ครบ 500ms และพิมพ์อย่างน้อย 2 ตัวอักษร
+watch(searchQuery, (newVal) => {
+  if (searchDebounceTimer) {
+    window.clearTimeout(searchDebounceTimer);
+  }
+
+  const q = newVal.trim();
+  if (!q) {
+    searchResults.value = [];
+    searchPerformed.value = false;
+    isSearching.value = false;
+    return;
+  }
+
+  if (q.length < 2) return;
+
+  searchDebounceTimer = window.setTimeout(() => {
+    handleSearch();
+  }, 500);
+});
 
 // เพิ่มเพลงเข้าคิวจากผลค้นหา
 function addTrackToQueue(track: SearchResult) {
