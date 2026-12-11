@@ -134,7 +134,7 @@ export class PartyGateway {
         payload.hostSecret,
       );
 
-      // แจ้งเครื่องที่โดนเตะให้ดีดออกจากห้องทันที
+      // แจ้งเครื่องที่โดนลบให้ดีดออกจากห้องทันที
       this.server.to(normalizedCode).emit('room:kicked', {
         participantId: payload.participantId,
         message: 'คุณถูกเจ้าของห้องเชิญออกจากห้อง',

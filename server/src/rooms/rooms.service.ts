@@ -140,7 +140,7 @@ export class RoomsService {
     });
     if (!room) throw new NotFoundException('ไม่พบห้องนี้');
     if (room.hostSecret !== hostSecret) {
-      throw new ForbiddenException('เฉพาะเจ้าของห้องเท่านั้นที่เตะสมาชิกได้');
+      throw new ForbiddenException('เฉพาะเจ้าของห้องเท่านั้นที่ลบสมาชิกได้');
     }
 
     const target = await this.prisma.participant.findFirst({
@@ -148,7 +148,7 @@ export class RoomsService {
     });
     if (!target) throw new NotFoundException('ไม่พบสมาชิกคนนี้ในห้อง');
     if (target.isHost) {
-      throw new ForbiddenException('ไม่สามารถเตะเจ้าของห้องได้');
+      throw new ForbiddenException('ไม่สามารถลบเจ้าของห้องได้');
     }
 
     // ลบเพลงที่คนนี้ขอไว้ก่อน แล้วค่อยลบสมาชิก (กัน Foreign Key Error)
